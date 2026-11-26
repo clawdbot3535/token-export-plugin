@@ -12,6 +12,10 @@ describe("collectionModeForFile", () => {
     expect(collectionModeForFile("dimension.tokens.json")).toEqual({ collection: "Dimension", mode: null });
     expect(collectionModeForFile("global.tokens.json")).toEqual({ collection: "Global", mode: null });
   });
+  it("maps layout-<mode> files to one Layout collection with that mode", () => {
+    expect(collectionModeForFile("layout-mobile.tokens.json")).toEqual({ collection: "Layout", mode: "mobile" });
+    expect(collectionModeForFile("layout-desktop.tokens.json")).toEqual({ collection: "Layout", mode: "desktop" });
+  });
   it("falls back to the base filename for unknown files", () => {
     expect(collectionModeForFile("my-brand-set.tokens.json")).toEqual({ collection: "my-brand-set", mode: null });
   });

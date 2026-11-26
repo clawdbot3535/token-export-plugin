@@ -17,6 +17,16 @@ describe("filenameFor", () => {
     expect(filenameFor("components/global", "Mode 1", 1)).toBe("global.tokens.json");
   });
 
+  it("splits a multi-mode layout collection into layout-<mode> files", () => {
+    expect(filenameFor("layout/global", "mobile", 3)).toBe("layout-mobile.tokens.json");
+    expect(filenameFor("layout/global", "Tablet", 3)).toBe("layout-tablet.tokens.json");
+    expect(filenameFor("layout/global", "desktop", 3)).toBe("layout-desktop.tokens.json");
+  });
+
+  it("keeps a single-mode layout collection in global", () => {
+    expect(filenameFor("layout/global", "Mode 1", 1)).toBe("global.tokens.json");
+  });
+
   it("falls back to a sanitized name for unknown single-mode collections", () => {
     expect(filenameFor("My Brand Set", "Mode 1", 1)).toBe("my-brand-set.tokens.json");
   });

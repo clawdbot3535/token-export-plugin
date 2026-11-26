@@ -23,6 +23,9 @@ export function filenameFor(
   const c = collectionName.toLowerCase();
   const m = modeName.toLowerCase();
 
+  // Responsive layout collection: one file per breakpoint mode.
+  if (modeCount > 1 && c.startsWith("layout")) return `layout-${sanitize(modeName)}.tokens.json`;
+
   // Theme-varying collections: split by mode name.
   if (modeCount > 1 || /semantic|theme/.test(c)) {
     if (m.includes("dark")) return "dark.tokens.json";

@@ -10,6 +10,8 @@ export interface FileBucket {
 
 export function collectionModeForFile(filename: string): FileBucket {
   const f = filename.toLowerCase();
+  const layout = /^layout-([a-z0-9-]+)\.tokens\.json$/.exec(f);
+  if (layout) return { collection: "Layout", mode: layout[1] };
   if (f.includes("light")) return { collection: "Theme", mode: "Light" };
   if (f.includes("dark")) return { collection: "Theme", mode: "Dark" };
   if (f.includes("typography")) return { collection: "Typography", mode: null };
