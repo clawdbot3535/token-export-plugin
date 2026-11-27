@@ -46,3 +46,31 @@ export function validateSettings(s: Settings): string[] {
   }
   return errors;
 }
+
+// Per-file target: settings are keyed by figma.fileKey, tokens by repo (never stored in the document).
+export const LEGACY_SETTINGS_KEY = "tokenexport.settings";
+export const LEGACY_TOKEN_KEY = "tokenexport.token";
+
+export function settingsKey(fileKey: string): string {
+  return `tokenexport.settings.file.${fileKey}`;
+}
+
+export function tokenKey(s: Settings): string {
+  return `tokenexport.token.repo.${s.provider}:${normalizeHost(s.host) || "default"}/${s.owner.trim()}/${s.repo.trim()}`;
+}
+
+export function targetLabel(s: Settings | null): string {
+  return s ? `→ ${s.owner.trim()}/${s.repo.trim()} · ${s.branch.trim()}` : "Kein Ziel für diese Datei";
+}
+
+export type GitTarget =
+  | { ok: true; settings: Settings; token: string }
+  | { ok: false; kind: "no-file" | "no-target" | "auth"; message: string };
+
+/** Git actions only run against this file's own settings — never a global or inherited target. */
+export function gitTarget(fileKey: string | undefined, fileSettings: Settings | undefined, token: string | undefined): GitTarget {
+  if (!fileKey) return { ok: false, kind: "no-file", message: "Figma liefert keine Datei-ID – Git-Aktionen gesperrt" };
+  if (!fileSettings) return { ok: false, kind: "no-target", message: "Diese Datei hat noch kein Ziel – Einstellungen speichern" };
+  if (!token) return { ok: false, kind: "auth", message: "Kein Token für dieses Repo – Token eintragen und speichern" };
+  return { ok: true, settings: withDefaults(fileSettings), token };
+}

@@ -3,19 +3,40 @@ import { buildExport } from "./export";
 import { collect } from "./collect";
 import { selectProvider } from "./git/select";
 import { CommitError, type GitFile } from "./git/provider";
-import { normalizePath, type Settings, validateSettings, withDefaults } from "./settings";
+import {
+  gitTarget, LEGACY_SETTINGS_KEY, LEGACY_TOKEN_KEY, normalizePath, type Settings, settingsKey, targetLabel, tokenKey, validateSettings, withDefaults,
+} from "./settings";
 import { buildPlan, type ImportPlan } from "./diff";
 import { applyPlan } from "./figma-write";
 import { type ImportFile, parse } from "./parse";
 
-const SETTINGS_KEY = "tokenexport.settings";
-const TOKEN_KEY = "tokenexport.token";
 
 
-async function loadSettings(): Promise<{ settings: Settings | null; tokenSet: boolean }> {
-  const settings = (await figma.clientStorage.getAsync(SETTINGS_KEY)) as Settings | undefined;
-  const token = (await figma.clientStorage.getAsync(TOKEN_KEY)) as string | undefined;
-  return { settings: settings ? withDefaults(settings) : null, tokenSet: Boolean(token) };
+const get = async <T,>(key: string): Promise<T | undefined> => (await figma.clientStorage.getAsync(key)) as T | undefined;
+
+async function fileSettings(): Promise<Settings | undefined> {
+  return figma.fileKey ? get<Settings>(settingsKey(figma.fileKey)) : undefined;
+}
+
+async function loadSettings() {
+  const own = await fileSettings();
+  // Without own settings the legacy global values are only a suggestion for the form.
+  const legacy = await get<Settings>(LEGACY_SETTINGS_KEY);
+  const settings = own ? withDefaults(own) : legacy ? withDefaults(legacy) : null;
+  const token = settings ? await get<string>(tokenKey(settings)) : undefined;
+  return {
+    settings,
+    tokenSet: Boolean(token),
+    configured: Boolean(own),
+    label: targetLabel(own ? withDefaults(own) : null),
+    fileName: figma.root.name,
+  };
+}
+
+async function resolveTarget() {
+  const own = await fileSettings();
+  const token = own ? await get<string>(tokenKey(withDefaults(own))) : undefined;
+  return gitTarget(figma.fileKey, own, token);
 }
 
 function planSummary(plan: ImportPlan) {
@@ -47,10 +68,19 @@ export default function (): void {
       emit("SETTINGS_ERROR", errors.join("; "));
       return;
     }
+    if (!figma.fileKey) {
+      emit("SETTINGS_ERROR", "Figma liefert keine Datei-ID – Einstellungen können nicht pro Datei gespeichert werden");
+      return;
+    }
     const normalized: Settings = { ...payload.settings, path: normalizePath(payload.settings.path) };
-    await figma.clientStorage.setAsync(SETTINGS_KEY, normalized);
+    await figma.clientStorage.setAsync(settingsKey(figma.fileKey), normalized);
+    const key = tokenKey(normalized);
     if (payload.token && payload.token.trim()) {
-      await figma.clientStorage.setAsync(TOKEN_KEY, payload.token.trim());
+      await figma.clientStorage.setAsync(key, payload.token.trim());
+    } else if (!(await get<string>(key))) {
+      // One-time migration: reuse the old global token for this repo.
+      const legacy = await get<string>(LEGACY_TOKEN_KEY);
+      if (legacy) await figma.clientStorage.setAsync(key, legacy);
     }
     emit("SETTINGS_LOADED", await loadSettings());
   });
@@ -66,13 +96,12 @@ export default function (): void {
   let lastImportFiles: ImportFile[] | null = null;
 
   on("IMPORT_GITHUB", async function () {
-    const stored = (await figma.clientStorage.getAsync(SETTINGS_KEY)) as Settings | undefined;
-    const token = (await figma.clientStorage.getAsync(TOKEN_KEY)) as string | undefined;
-    if (!stored || !token) {
-      emit("IMPORT_ERROR", { kind: "auth", message: "Configure repo settings and a token first" });
+    const target = await resolveTarget();
+    if (!target.ok) {
+      emit("IMPORT_ERROR", { kind: target.kind, message: target.message });
       return;
     }
-    const settings = withDefaults(stored);
+    const { settings, token } = target;
     try {
       const read = await selectProvider(settings).readFiles({
         owner: settings.owner,
@@ -115,13 +144,12 @@ export default function (): void {
   });
 
   on("COMMIT", async function (payload: { message?: string }) {
-    const stored = (await figma.clientStorage.getAsync(SETTINGS_KEY)) as Settings | undefined;
-    const token = (await figma.clientStorage.getAsync(TOKEN_KEY)) as string | undefined;
-    if (!stored || !token) {
-      emit("COMMIT_ERROR", { kind: "auth", message: "Configure repo settings and a token first" });
+    const target = await resolveTarget();
+    if (!target.ok) {
+      emit("COMMIT_ERROR", { kind: target.kind, message: target.message });
       return;
     }
-    const settings = withDefaults(stored);
+    const { settings, token } = target;
     try {
       const { files } = buildExport(await collect());
       const path = normalizePath(settings.path);

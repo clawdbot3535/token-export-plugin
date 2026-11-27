@@ -62,3 +62,37 @@ describe("withDefaults", () => {
     expect(withDefaults({})).toEqual({ provider: "github", owner: "", repo: "", branch: "main", path: "", host: "" });
   });
 });
+
+import { gitTarget, settingsKey, targetLabel, tokenKey } from "./settings";
+
+describe("per-file keys", () => {
+  it("keys settings by file", () => {
+    expect(settingsKey("abc")).toBe("tokenexport.settings.file.abc");
+  });
+  it("keys tokens by provider, host and repo", () => {
+    expect(tokenKey(gh)).toBe("tokenexport.token.repo.github:default/me/tokens");
+    expect(tokenKey(gl)).toBe("tokenexport.token.repo.gitlab:https://gitlab.example.com/group/sub/tokens");
+  });
+  it("ignores surrounding whitespace in owner and repo", () => {
+    expect(tokenKey({ ...gh, owner: " me ", repo: " tokens " })).toBe(tokenKey(gh));
+  });
+  it("labels the target", () => {
+    expect(targetLabel(gh)).toBe("→ me/tokens · main");
+    expect(targetLabel(null)).toBe("Kein Ziel für diese Datei");
+  });
+});
+
+describe("gitTarget", () => {
+  it("refuses without a file key", () => {
+    expect(gitTarget(undefined, gh, "t")).toMatchObject({ ok: false, kind: "no-file" });
+  });
+  it("refuses a file without its own settings", () => {
+    expect(gitTarget("k", undefined, "t")).toMatchObject({ ok: false, kind: "no-target" });
+  });
+  it("refuses without a token for the repo", () => {
+    expect(gitTarget("k", gh, undefined)).toMatchObject({ ok: false, kind: "auth" });
+  });
+  it("returns settings and token when both exist", () => {
+    expect(gitTarget("k", gh, "t")).toEqual({ ok: true, settings: withDefaults(gh), token: "t" });
+  });
+});

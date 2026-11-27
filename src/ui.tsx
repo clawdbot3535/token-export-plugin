@@ -27,12 +27,17 @@ function Plugin() {
   const [tokenInput, setTokenInput] = useState("");
   const [tokenSet, setTokenSet] = useState(false);
   const [status, setStatus] = useState("");
+  const [target, setTarget] = useState({ configured: false, label: "", fileName: "" });
 
   useEffect(() => {
-    const offLoaded = on("SETTINGS_LOADED", (p: { settings: Settings | null; tokenSet: boolean }) => {
-      if (p.settings) setS(p.settings);
-      setTokenSet(p.tokenSet);
-    });
+    const offLoaded = on(
+      "SETTINGS_LOADED",
+      (p: { settings: Settings | null; tokenSet: boolean; configured: boolean; label: string; fileName: string }) => {
+        if (p.settings) setS(p.settings);
+        setTokenSet(p.tokenSet);
+        setTarget({ configured: p.configured, label: p.label, fileName: p.fileName });
+      },
+    );
     const offSettingsErr = on("SETTINGS_ERROR", (m: string) => setStatus(`Settings: ${m}`));
     const offCommit = on("COMMIT_RESULT", (p: { commitUrl: string }) => setStatus(`Committed: ${p.commitUrl}`));
     const offCommitErr = on("COMMIT_ERROR", (p: { kind: string; message: string }) =>
@@ -60,6 +65,12 @@ function Plugin() {
 
   return (
     <Container space="medium">
+      <VerticalSpace space="medium" />
+      <Text>
+        <strong>{target.label}</strong>
+      </Text>
+      <VerticalSpace space="extraSmall" />
+      <Text>{target.configured ? `Datei: ${target.fileName}` : `Datei: ${target.fileName} – noch kein Ziel gespeichert, Werte sind nur ein Vorschlag`}</Text>
       <VerticalSpace space="medium" />
       <Text>Git provider</Text>
       <VerticalSpace space="small" />
@@ -116,6 +127,7 @@ function Plugin() {
       <VerticalSpace space="medium" />
       <Button
         fullWidth
+        disabled={!target.configured}
         onClick={() => {
           setStatus("Committing…");
           emit("COMMIT", {});

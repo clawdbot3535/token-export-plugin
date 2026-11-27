@@ -22,15 +22,21 @@
     "vitest": "^2.1.0"
   },
   "figma-plugin": {
-    "editorType": ["figma"],
+    "editorType": [
+      "figma"
+    ],
     "id": "figma-token-export",
     "name": "Token Export (Inspector)",
     "main": "src/main.ts",
     "ui": "src/ui.tsx",
     "documentAccess": "dynamic-page",
     "networkAccess": {
-      "allowedDomains": ["https://api.github.com", "https://gitlab.com"],
+      "allowedDomains": [
+        "https://api.github.com",
+        "https://gitlab.com"
+      ],
       "reasoning": "Commit and read design tokens to/from the configured GitHub or GitLab repository. Self-hosted GitLab instances must be added here."
-    }
+    },
+    "enablePrivatePluginApi": true
   }
 }
