@@ -165,6 +165,16 @@ export function buildPlan(parsed: ParsedModel, current: CollectedData): ImportPl
     return orig;
   };
 
+  // Exported files name a leaf that collides with a group `x/DEFAULT`; Figma calls
+  // it `x`. Map such targets back unless a variable literally named `x/DEFAULT` exists.
+  const resolveName = (name: string): string => {
+    if (!name.endsWith("/DEFAULT") || colsByVarName.has(name)) return name;
+    const bare = name.slice(0, -"/DEFAULT".length);
+    return colsByVarName.has(bare) ? bare : name;
+  };
+  const norm = (val: ParsedValue): ParsedValue =>
+    val.kind === "alias" ? { ...val, targetName: resolveName(val.targetName) } : val;
+
   const createCollectionOps: ApplyOp[] = [];
   const addModeOps: ApplyOp[] = [];
   const createVariableOps: ApplyOp[] = [];
@@ -221,7 +231,7 @@ export function buildPlan(parsed: ParsedModel, current: CollectedData): ImportPl
         createVariableOps.push({ kind: "createVariable", collection: effCollection, name: pv.name, type: pv.resolvedType });
         const modes: string[] = [];
         for (const [mode, val] of Object.entries(pv.valuesByModeName)) {
-          pushValueOp(effCollection, pv.name, mode, val, setLiteralOps, setAliasOps, resolveTarget);
+          pushValueOp(effCollection, pv.name, mode, norm(val), setLiteralOps, setAliasOps, resolveTarget);
           modes.push(mode);
         }
         creates.push({ collection: effCollection, name: pv.name, modes });
@@ -236,8 +246,8 @@ export function buildPlan(parsed: ParsedModel, current: CollectedData): ImportPl
             const modeId = modeIdFor(match.col, mode);
             return modeId === undefined ? undefined : match.v.valuesByMode[modeId];
           })();
-          if (cur !== undefined && sameValue(idx, cur, val, resolveTarget)) continue;
-          pushValueOp(effCollection, pv.name, mode, val, setLiteralOps, setAliasOps, resolveTarget);
+          if (cur !== undefined && sameValue(idx, cur, norm(val), resolveTarget)) continue;
+          pushValueOp(effCollection, pv.name, mode, norm(val), setLiteralOps, setAliasOps, resolveTarget);
           changedModes.push(mode);
         }
         // Additive sync: modes/variables present only in Figma (not in the

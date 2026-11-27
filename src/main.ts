@@ -58,7 +58,7 @@ function importError(err: unknown): { kind: string; message: string } {
 }
 
 export default function (): void {
-  showUI({ width: 320, height: 480 });
+  showUI({ width: 320, height: 640 });
 
   loadSettings().then((s) => emit("SETTINGS_LOADED", s));
 

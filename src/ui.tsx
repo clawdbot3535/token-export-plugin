@@ -65,12 +65,14 @@ function Plugin() {
 
   return (
     <Container space="medium">
-      <VerticalSpace space="medium" />
-      <Text>
-        <strong>{target.label}</strong>
-      </Text>
-      <VerticalSpace space="extraSmall" />
-      <Text>{target.configured ? `Datei: ${target.fileName}` : `Datei: ${target.fileName} – noch kein Ziel gespeichert, Werte sind nur ein Vorschlag`}</Text>
+      {/* Sticky so the target stays visible while scrolling to the import panel. */}
+      <div style={{ position: "sticky", top: 0, zIndex: 1, background: "var(--figma-color-bg)", padding: "12px 0 8px", borderBottom: "1px solid var(--figma-color-border)" }}>
+        <Text>
+          <strong>{target.label}</strong>
+        </Text>
+        <VerticalSpace space="extraSmall" />
+        <Text>{target.configured ? `Datei: ${target.fileName}` : `Datei: ${target.fileName} – noch kein Ziel gespeichert, Werte sind nur ein Vorschlag`}</Text>
+      </div>
       <VerticalSpace space="medium" />
       <Text>Git provider</Text>
       <VerticalSpace space="small" />
