@@ -146,3 +146,22 @@ describe("createGitLabProvider.readFiles", () => {
     expect(calls[0].url.startsWith("https://gl.example.com/api/v4/")).toBe(true);
   });
 });
+
+describe("createGitLabProvider.readText", () => {
+  const textReq = { owner: "group", repo: "tokens", branch: "main", filePath: "kit/check.config.json", token: "TKN" };
+
+  it("returns the raw file content", async () => {
+    const urls: string[] = [];
+    const fn = (async (url: string) => {
+      urls.push(url);
+      return new Response('{"pairs":[]}', { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await createGitLabProvider(HOST, fn).readText(textReq)).toBe('{"pairs":[]}');
+    expect(urls[0]).toContain("/repository/files/kit%2Fcheck.config.json/raw?ref=main");
+  });
+
+  it("returns null when the file does not exist", async () => {
+    const fn = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+    expect(await createGitLabProvider(HOST, fn).readText(textReq)).toBeNull();
+  });
+});

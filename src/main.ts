@@ -9,6 +9,7 @@ import {
 import { buildPlan, type ImportPlan } from "./diff";
 import { applyPlan } from "./figma-write";
 import { type ImportFile, parse } from "./parse";
+import { configPath, runPluginCheck } from "./check";
 
 
 
@@ -37,6 +38,38 @@ async function resolveTarget() {
   const own = await fileSettings();
   const token = own ? await get<string>(tokenKey(withDefaults(own))) : undefined;
   return gitTarget(figma.fileKey, own, token);
+}
+
+// Config read failures never block the check; they are reported as a notice.
+async function loadCheckConfig(): Promise<string | null | Error> {
+  const target = await resolveTarget();
+  if (!target.ok) return new Error(target.message);
+  const { settings, token } = target;
+  try {
+    return await selectProvider(settings).readText({
+      owner: settings.owner,
+      repo: settings.repo,
+      branch: settings.branch,
+      filePath: configPath(normalizePath(settings.path)),
+      token,
+    });
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+async function checkSummary() {
+  const { files } = buildExport(await collect());
+  const { result, notice, error } = runPluginCheck(files, await loadCheckConfig());
+  const findings = result ? [...result.findings].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1)) : [];
+  return {
+    findings,
+    errorCount: findings.filter((f) => f.severity === "error").length,
+    warnCount: findings.filter((f) => f.severity === "warn").length,
+    tokenCount: result?.tokenCount ?? 0,
+    ...(notice ? { notice } : {}),
+    ...(error ? { error } : {}),
+  };
 }
 
 function planSummary(plan: ImportPlan) {
@@ -143,11 +176,28 @@ export default function (): void {
     }
   });
 
-  on("COMMIT", async function (payload: { message?: string }) {
+  on("RUN_CHECK", async function () {
+    try {
+      emit("CHECK_RESULT", await checkSummary());
+    } catch (err) {
+      emit("CHECK_RESULT", { findings: [], errorCount: 0, warnCount: 0, tokenCount: 0, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  on("COMMIT", async function (payload: { message?: string; force?: boolean }) {
     const target = await resolveTarget();
     if (!target.ok) {
       emit("COMMIT_ERROR", { kind: target.kind, message: target.message });
       return;
+    }
+    if (!payload.force) {
+      // A failing check never blocks the commit; only contrast/alias errors ask first.
+      const check = await checkSummary().catch(() => null);
+      if (check) emit("CHECK_RESULT", check);
+      if (check && check.errorCount > 0) {
+        emit("COMMIT_NEEDS_CONFIRM", { errorCount: check.errorCount });
+        return;
+      }
     }
     const { settings, token } = target;
     try {

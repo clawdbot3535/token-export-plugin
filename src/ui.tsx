@@ -6,6 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ExportResult } from "./export";
 import type { Settings } from "./settings";
 import { timestampedZipName } from "./timestamp";
+import { CheckPanel } from "./ui/CheckPanel";
 import { ImportPanel } from "./ui/ImportPanel";
 
 const EMPTY: Settings = { provider: "github", owner: "", repo: "", branch: "main", path: "tokens", host: "" };
@@ -28,6 +29,7 @@ function Plugin() {
   const [tokenSet, setTokenSet] = useState(false);
   const [status, setStatus] = useState("");
   const [target, setTarget] = useState({ configured: false, label: "", fileName: "" });
+  const [confirmErrors, setConfirmErrors] = useState(0);
 
   useEffect(() => {
     const offLoaded = on(
@@ -40,6 +42,10 @@ function Plugin() {
     );
     const offSettingsErr = on("SETTINGS_ERROR", (m: string) => setStatus(`Settings: ${m}`));
     const offCommit = on("COMMIT_RESULT", (p: { commitUrl: string }) => setStatus(`Committed: ${p.commitUrl}`));
+    const offConfirm = on("COMMIT_NEEDS_CONFIRM", (p: { errorCount: number }) => {
+      setConfirmErrors(p.errorCount);
+      setStatus(`Prüfung: ${p.errorCount} Fehler (Liste unter „Prüfen“). Trotzdem committen?`);
+    });
     const offCommitErr = on("COMMIT_ERROR", (p: { kind: string; message: string }) =>
       setStatus(`Error (${p.kind}): ${p.message}`),
     );
@@ -56,6 +62,7 @@ function Plugin() {
       offLoaded();
       offSettingsErr();
       offCommit();
+      offConfirm();
       offCommitErr();
       offZip();
     };
@@ -131,12 +138,29 @@ function Plugin() {
         fullWidth
         disabled={!target.configured}
         onClick={() => {
-          setStatus("Committing…");
+          setConfirmErrors(0);
+          setStatus("Checking and committing…");
           emit("COMMIT", {});
         }}
       >
         {`Commit to ${s.provider === "gitlab" ? "GitLab" : "GitHub"}`}
       </Button>
+      {confirmErrors > 0 && (
+        <Fragment>
+          <VerticalSpace space="small" />
+          <Button
+            danger
+            fullWidth
+            onClick={() => {
+              setConfirmErrors(0);
+              setStatus("Committing…");
+              emit("COMMIT", { force: true });
+            }}
+          >
+            {`Trotzdem committen (${confirmErrors} Fehler)`}
+          </Button>
+        </Fragment>
+      )}
       <VerticalSpace space="small" />
       <Button
         secondary
@@ -150,6 +174,8 @@ function Plugin() {
       </Button>
       <VerticalSpace space="small" />
       <Text>{status}</Text>
+      <VerticalSpace space="medium" />
+      <CheckPanel />
       <VerticalSpace space="medium" />
       <ImportPanel />
     </Container>

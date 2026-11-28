@@ -14,7 +14,14 @@ import {
   type GitProvider,
   type ReadFile,
   type ReadRequest,
+  type ReadTextRequest,
 } from "./provider";
+
+const nullIfMissing = (err: unknown): null => {
+  if (err instanceof CommitError && err.kind === "not-found") return null;
+  throw err;
+};
+
 
 const API = "https://api.github.com";
 
@@ -163,6 +170,12 @@ export function createGitHubProvider(fetchFn: typeof fetch = fetch): GitProvider
         files.push({ filename: e.name, content });
       }
       return files;
+    },
+
+    async readText(req: ReadTextRequest): Promise<string | null> {
+      const encodedPath = req.filePath.split("/").map(encodeURIComponent).join("/");
+      const url = `${API}/repos/${req.owner}/${req.repo}/contents/${encodedPath}?ref=${encodeURIComponent(req.branch)}`;
+      return callRaw(url, req.token).catch(nullIfMissing);
     },
   };
 }

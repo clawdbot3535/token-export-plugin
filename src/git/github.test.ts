@@ -170,3 +170,27 @@ describe("createGitHubProvider.readFiles", () => {
     await expect(createGitHubProvider(fn).readFiles(readReq())).rejects.toMatchObject({ kind: "not-found" });
   });
 });
+
+describe("createGitHubProvider.readText", () => {
+  const textReq = { owner: "me", repo: "tokens", branch: "main", filePath: "check.config.json", token: "TKN" };
+
+  it("returns the raw file content", async () => {
+    const urls: string[] = [];
+    const fn = (async (url: string) => {
+      urls.push(url);
+      return new Response('{"pairs":[]}', { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await createGitHubProvider(fn).readText(textReq)).toBe('{"pairs":[]}');
+    expect(urls[0]).toContain("/repos/me/tokens/contents/check.config.json?ref=main");
+  });
+
+  it("returns null when the file does not exist", async () => {
+    const fn = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+    expect(await createGitHubProvider(fn).readText(textReq)).toBeNull();
+  });
+
+  it("still throws on auth errors", async () => {
+    const fn = (async () => new Response("", { status: 401 })) as unknown as typeof fetch;
+    await expect(createGitHubProvider(fn).readText(textReq)).rejects.toMatchObject({ kind: "auth" });
+  });
+});

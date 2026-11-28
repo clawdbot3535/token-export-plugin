@@ -10,7 +10,14 @@ import {
   type GitProvider,
   type ReadFile,
   type ReadRequest,
+  type ReadTextRequest,
 } from "./provider";
+
+const nullIfMissing = (err: unknown): null => {
+  if (err instanceof CommitError && err.kind === "not-found") return null;
+  throw err;
+};
+
 
 function headers(token: string): Record<string, string> {
   return { "PRIVATE-TOKEN": token, "Content-Type": "application/json" };
@@ -114,6 +121,12 @@ export function createGitLabProvider(host: string, fetchFn: typeof fetch = fetch
         files.push({ filename: e.name, content: await callRaw(url, req.token) });
       }
       return files;
+    },
+
+    async readText(req: ReadTextRequest): Promise<string | null> {
+      const project = encodeURIComponent(`${req.owner}/${req.repo}`);
+      const url = `${base}/projects/${project}/repository/files/${encodeURIComponent(req.filePath)}/raw?ref=${encodeURIComponent(req.branch)}`;
+      return callRaw(url, req.token).catch(nullIfMissing);
     },
   };
 }

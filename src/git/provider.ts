@@ -43,6 +43,17 @@ export class CommitError extends Error {
 export interface GitProvider {
   commit(req: CommitRequest): Promise<CommitResult>;
   readFiles(req: ReadRequest): Promise<ReadFile[]>;
+  /** One repo file as text; null when it does not exist (404). */
+  readText(req: ReadTextRequest): Promise<string | null>;
+}
+
+export interface ReadTextRequest {
+  owner: string;
+  repo: string;
+  branch: string;
+  /** Repo-relative file path. */
+  filePath: string;
+  token: string;
 }
 
 export interface ReadRequest {
